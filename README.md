@@ -2,6 +2,8 @@
 
 一个零依赖的简谱跟练 PWA：标准简谱的按拍值排版、下方标注 C 调 12 孔半音阶口琴指法，点音符选择起点和终点，在任意选区内循环，播放时纵向自动滚动。Mac 和 iPhone 共用同一份代码。
 
+在线使用：<https://littleprince456.github.io/harmonica-practice/>（源码：<https://github.com/Littleprince456/harmonica-practice>）
+
 <img src="docs/preview.png" width="340" alt="口琴跟练在手机宽度下的界面">
 
 ## 为什么是 PWA
@@ -111,11 +113,17 @@ macOS Sonoma 及以上的 Safari 可以在「文件」菜单里把网页「添�
 
 ## 在 iPhone 上使用
 
-「添加到主屏幕」和离线缓存要求 HTTPS。把整个目录上传到任意静态托管即可，例如 GitHub Pages、Cloudflare Pages、Netlify Drop。
+当前已部署在 GitHub Pages，直接用 iPhone 的 Safari 打开：
+
+**<https://littleprince456.github.io/harmonica-practice/>**
+
+「添加到主屏幕」和离线缓存要求 HTTPS。以后重新部署，把整个目录上传到任意静态托管即可，例如 GitHub Pages、Cloudflare Pages、Netlify Drop。
 
 1. 用 iPhone 的 Safari 打开部署后的网址
 2. 点分享按钮 → 「添加到主屏幕」
 3. 从主屏幕启动，首次加载后即可离线使用
+
+当前仓库是 `Littleprince456/harmonica-practice`，推送到 `main` 后 GitHub Pages 会自动重新部署。如果改动涉及离线缓存里的资源，先升 `sw.js` 的 `VERSION`，手机端重新打开一次即可拿到新版本。
 
 同一 Wi-Fi 下的临时试用：`python3 -m http.server 8000 --bind 0.0.0.0`，iPhone 访问 `http://<Mac 的局域网 IP>:8000`。http 下可以试用播放，但不能真正安装 / 离线。
 
@@ -124,7 +132,7 @@ macOS Sonoma 及以上的 Safari 可以在「文件」菜单里把网页「添�
 - **静音开关**：iOS 的网页音频默认走「环境音」会话，打开静音开关时 Web Audio 会被系统完全静音。练习时请关闭静音模式（页面里也有提示）。
 - **锁屏 / 切后台**：iOS 只允许 `<audio>`/`<video>` 媒体元素在锁屏时后台播放，Web Audio 会被挂起。当前实现会在切到后台时停止播放，回来后再点播放即可；锁屏播放不在 PWA 能力范围内。
 - **自动锁屏**：播放时会尝试申请 Screen Wake Lock 保持亮屏；不支持该 API 的系统会静默忽略。必要时把 iPhone 的自动锁定时间调长。
-- **音频启动**：必须在用户点击之后启动音频，点「播放」或任意音符即可，代码已经做了 resume 处理。
+- **音频启动**：必须在用户点击之后启动音频；点底部「播放」即可，代码已经做了 resume 处理。
 - **系统版本**：建议 iOS 15.4 或更新（使用原生 `<dialog>` 等特性；更老系统会使用固定定位的降级弹层，能增删曲目，但没有原生的焦点管理）。
 
 ## 记谱语法
