@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>口琴跟练</title>
+  <meta name="description" content="选哪段，练哪段的简谱跟练工具：钢琴/口琴音色、可调速度与调号、任意区间循环。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4eee2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131a19" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="口琴跟练">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="icons/icon-180.png" alt="" width="46" height="46">
+        <div class="brand-text">
+          <h1>口琴跟练</h1>
+          <p>选哪段，练哪段</p>
+        </div>
+      </div>
+      <button id="openLibrary" class="ghost-button" type="button">曲库</button>
+    </header>
+
+    <main>
+      <section class="panel" aria-label="播放设置">
+        <div class="field field-song">
+          <label class="field-label" for="songSelect">曲目</label>
+          <div class="select-wrap">
+            <select id="songSelect"></select>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="field">
+            <label class="field-label" for="keySelect">调号（1 =）</label>
+            <div class="select-wrap">
+              <select id="keySelect"></select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="meterSelect">拍号</label>
+            <div class="select-wrap">
+              <select id="meterSelect"></select>
+            </div>
+          </div>
+          <div class="field field-sound">
+            <span class="field-label" id="soundLabel">音色</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="soundLabel">
+              <label>
+                <input type="radio" name="sound" value="piano" checked>
+                <span>钢琴</span>
+              </label>
+              <label>
+                <input type="radio" name="sound" value="harmonica">
+                <span>口琴</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="field field-bpm">
+          <div class="bpm-head">
+            <label class="field-label" for="bpmRange">速度</label>
+            <output id="bpmOut" for="bpmRange">♩ = 88</output>
+          </div>
+          <input id="bpmRange" type="range" min="30" max="220" step="1" value="88">
+        </div>
+      </section>
+
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <section class="sheet" aria-labelledby="sheetTitle">
+        <div class="sheet-head">
+          <div class="sheet-title-row">
+            <h2 id="sheetTitle">简谱</h2>
+            <button id="resetDefaults" class="text-button" type="button" hidden>恢复默认</button>
+          </div>
+          <p id="sheetMeta" class="sheet-meta"></p>
+        </div>
+        <p class="hint">点音符设起点，再点音符设终点（内圈 = 起点，外圈 = 终点）；两点选定后，点已选点可取消，点其他音符重新选起点。播放由下方按钮控制；播放中修改选区会按新选区重新开始。</p>
+        <p class="finger-legend">指法按 C 调 12 孔半音阶口琴的实际音高计算：数字 = 孔位吹气，带圈数字（如 ⑤）= 孔位吸气，<code>*</code> = 按推键，<code>超</code> = 超出音域。</p>
+        <div id="notation" class="notation" aria-label="简谱"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="transport" role="region" aria-label="播放控制">
+    <div class="transport-inner">
+      <button id="playButton" class="play-button" type="button">
+        <span id="playIcon" class="play-icon" aria-hidden="true"></span>
+        <span id="playLabel">播放</span>
+      </button>
+      <button id="resetSelection" class="reset-button" type="button" disabled aria-label="重置起点和终点">重置</button>
+    </div>
+  </div>
+
+  <dialog id="libraryDialog" class="library-dialog" aria-labelledby="libraryTitle">
+    <div class="dialog-head">
+      <h2 id="libraryTitle">曲库</h2>
+      <button id="closeLibrary" class="icon-button" type="button" aria-label="关闭曲库">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <section aria-labelledby="mySongsTitle">
+        <h3 id="mySongsTitle">我的曲目</h3>
+        <ul id="customSongList" class="song-list"></ul>
+        <p id="emptySongs" class="muted-note" hidden>还没有自定义曲目，可以在下面添加。</p>
+      </section>
+
+      <section class="editor" aria-labelledby="editorTitle">
+        <h3 id="editorTitle">添加歌曲</h3>
+
+        <label class="form-field">标题
+          <input id="editTitle" type="text" maxlength="60" placeholder="例如：送别" autocomplete="off">
+        </label>
+
+        <div class="form-row">
+          <label class="form-field">1 =
+            <select id="editKey"></select>
+          </label>
+          <label class="form-field">拍号
+            <select id="editMeter"></select>
+          </label>
+        </div>
+
+        <label class="form-field">默认速度（BPM）
+          <input id="editBpm" type="number" min="30" max="220" step="1" value="90" inputmode="numeric">
+        </label>
+
+        <label class="form-field">简谱
+          <textarea id="editNotation" rows="7" spellcheck="false" autocapitalize="off" placeholder="1 1 5 5 | 6 6 5 -&#10;4 4 3 3 | 2 2 1 -"></textarea>
+        </label>
+
+        <p id="formError" class="form-error" role="alert"></p>
+
+        <div class="form-actions">
+          <button id="saveSong" class="primary-button" type="button">保存</button>
+          <button id="newSong" class="ghost-button" type="button">清空 / 新建</button>
+        </div>
+      </section>
+
+      <details class="format-help">
+        <summary>简谱格式说明</summary>
+        <div class="help-body">
+          <p>每个音符用空格分开。换行只影响排版；播放范围由你在谱面上选择起点和终点。</p>
+          <ul>
+            <li><code>1 2 3 4 5 6 7</code>：do–si；<code>0</code>：休止。</li>
+            <li><code>#4</code>、<code>b7</code>：升、降音；<code>1'</code> 高八度，<code>5,</code> 低八度（最多两个）。</li>
+            <li><code>_</code>：减时线，<code>1_</code> 八分音符，<code>1__</code> 十六分音符。</li>
+            <li><code>.</code>：附点，<code>1.</code> 为 1.5 拍；<code>-</code>：延长前一个音一拍。</li>
+            <li><code>|</code>：小节线（只用于阅读，不校验每小节拍数）；<code>//</code>：行内注释。</li>
+            <li>中音区 1–7 对应 C 调半音阶口琴 5–8 孔；<code>1'</code> 为 8 孔吹。</li>
+          </ul>
+          <pre>5 3 5 1' - | 6 1' 5 -
+5 1 2 3 | 2 1 2 -</pre>
+        </div>
+      </details>
+
+      <section class="backup" aria-label="曲目备份">
+        <div class="backup-actions">
+          <button id="exportSongs" class="ghost-button" type="button">导出我的曲目</button>
+          <button id="importSongs" class="ghost-button" type="button">导入</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p id="libraryStatus" class="muted-note" role="status"></p>
+      </section>
+    </div>
+  </dialog>
+
+  <script src="jianpu.js"></script>
+  <script src="harmonica.js"></script>
+  <script src="selection.js"></script>
+  <script src="songs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
