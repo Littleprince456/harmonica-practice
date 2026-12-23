@@ -656,6 +656,17 @@
   // Web Audio 合成与调度
   // ---------------------------------------------------------------------------
 
+  // 空拍提示音的短噪声瞬态，和振荡器一起做出“嗒”的木头质感。
+  function createCueNoiseBuffer(ctx) {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * 0.06));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
   function ensureAudio() {
     if (state.audio) return state.audio;
 
@@ -680,6 +691,13 @@
       }
       output.connect(ctx.destination);
 
+      let cueNoise = null;
+      try {
+        cueNoise = createCueNoiseBuffer(ctx);
+      } catch (error) {
+        cueNoise = null;
+      }
+
       ctx.onstatechange = function () {
         const audio = state.audio;
         if (audio && audio.ctx.state !== 'running' && state.session) {
@@ -687,7 +705,7 @@
         }
       };
 
-      state.audio = { ctx: ctx, master: master };
+      state.audio = { ctx: ctx, master: master, cueNoise: cueNoise };
       return state.audio;
     } catch (error) {
       return null;
@@ -705,6 +723,43 @@
       createHarmonicaVoice(ctx, freq, when, durationSec, destination);
     } else {
       createPianoVoice(ctx, freq, when, durationSec, destination);
+    }
+  }
+
+  // 空拍 / 预备拍的“嗒”声：短促的木质感点击，和钢琴、口琴音色区分开。
+  function createCueVoice(ctx, when, destination, noiseBuffer) {
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, when);
+    out.gain.exponentialRampToValueAtTime(0.36, when + 0.004);
+    out.gain.exponentialRampToValueAtTime(0.0001, when + 0.095);
+    out.connect(destination);
+
+    const tone = ctx.createOscillator();
+    tone.type = 'triangle';
+    tone.frequency.setValueAtTime(1480, when);
+    tone.frequency.exponentialRampToValueAtTime(760, when + 0.055);
+    tone.connect(out);
+    tone.start(when);
+    tone.stop(when + 0.12);
+
+    if (noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2100, when);
+      filter.Q.setValueAtTime(1.1, when);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.75, when);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, when + 0.04);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(out);
+      noise.start(when);
+      noise.stop(when + 0.05);
     }
   }
 
@@ -802,32 +857,55 @@
     lfo.stop(stopAt);
   }
 
+  function scheduleCue(session, when) {
+    createCueVoice(session.ctx, when, session.gain, session.cueNoise);
+  }
+
   function tickSession(session) {
     if (state.session !== session) return;
 
     const now = session.ctx.currentTime;
     const bpm = getBpm();
+    const beatSec = 60 / bpm;
     const sound = getSound();
     const key = getKey();
 
-    while (session.planPos < session.plan.length && session.nextTime < now + LOOKAHEAD) {
-      const event = session.events[session.plan[session.planPos]];
-      const durationSec = event.beats * 60 / bpm;
+    while (session.unitPos < session.program.length && session.nextTime < now + LOOKAHEAD) {
+      const unit = session.program[session.unitPos];
+      const startAt = session.nextTime;
 
-      if (!event.rest) {
-        scheduleVoice(session.ctx, event, session.nextTime, durationSec, session.gain, sound, key);
+      if (unit.kind === 'count-in') {
+        // 预备空拍：每个四分拍响一下提示音，但不产生高亮事件。
+        Selection.cueOffsetsForBeats(unit.beats).forEach(function (offset) {
+          scheduleCue(session, startAt + offset * beatSec);
+        });
+        session.nextTime = startAt + unit.beats * beatSec;
+      } else {
+        const event = session.events[unit.eventIndex];
+        if (event) {
+          const durationSec = event.beats * beatSec;
+
+          if (event.rest) {
+            // 空拍：空拍起始响一下；跨多拍时每拍再响一下。
+            Selection.cueOffsetsForBeats(event.beats).forEach(function (offset) {
+              scheduleCue(session, startAt + offset * beatSec);
+            });
+          } else {
+            scheduleVoice(session.ctx, event, startAt, durationSec, session.gain, sound, key);
+          }
+
+          session.ui.push({
+            eventIndex: event.index,
+            start: startAt,
+            end: startAt + durationSec
+          });
+          session.nextTime = startAt + durationSec;
+        }
       }
 
-      session.ui.push({
-        eventIndex: event.index,
-        start: session.nextTime,
-        end: session.nextTime + durationSec
-      });
-      session.nextTime += durationSec;
-      session.planPos += 1;
-
-      if (session.planPos >= session.plan.length) {
-        session.planPos = 0;
+      session.unitPos += 1;
+      if (session.unitPos >= session.program.length) {
+        session.unitPos = 0;
       }
     }
 
@@ -884,7 +962,7 @@
     session.raf = window.requestAnimationFrame(function () { highlightSession(session); });
   }
 
-  function startSession(plan, audio) {
+  function startSession(program, audio) {
     const ctx = audio.ctx;
     const events = state.parsed.events;
 
@@ -895,10 +973,11 @@
     const session = {
       ctx: ctx,
       events: events,
-      plan: plan,
+      program: program,
       gain: gain,
-      planPos: 0,
+      unitPos: 0,
       nextTime: ctx.currentTime + START_DELAY,
+      cueNoise: audio.cueNoise || null,
       timer: null,
       raf: null,
       activeEvent: null,
@@ -907,6 +986,7 @@
     };
 
     state.session = session;
+    setActiveEvent(null);
     session.timer = window.setInterval(function () { tickSession(session); }, TICK_MS);
     session.raf = window.requestAnimationFrame(function () { highlightSession(session); });
     tickSession(session);
@@ -943,15 +1023,15 @@
     return session;
   }
 
-  function buildPlaybackPlan() {
-    return Selection.buildLoopPlan(state.parsed.events.length, state.startIndex, state.endIndex);
+  function buildPlaybackProgram() {
+    return Selection.buildPlaybackProgram(state.parsed.events.length, state.startIndex, state.endIndex, getMeter());
   }
 
   function playSelection() {
     if (!state.parsed || !state.parsed.ok) return;
     if (!state.parsed.events.length) return;
-    const plan = buildPlaybackPlan();
-    if (!plan.length) return;
+    const program = buildPlaybackProgram();
+    if (!program.length) return;
 
     const serial = state.serial + 1;
     state.serial = serial;
@@ -975,7 +1055,7 @@
         return;
       }
 
-      startSession(plan, audio);
+      startSession(program, audio);
     };
 
     if (audio.ctx.state === 'running') {

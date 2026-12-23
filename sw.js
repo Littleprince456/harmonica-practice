@@ -1,7 +1,7 @@
 /* 离线缓存：页面走网络优先，静态资源走“缓存优先 + 后台更新”。
  * 发布新版本时把 VERSION 加一即可让旧缓存被清理。
  */
-const VERSION = 'harmonica-practice-v5';
+const VERSION = 'harmonica-practice-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
